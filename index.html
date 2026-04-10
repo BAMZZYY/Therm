@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Symbol Match Grid</title>
+  <style>
+    :root{
+      --bg:#4b4b4b;
+      --panel:#5a5a5a;
+      --cell:#6a6a6a;
+      --cell-dark:#5f5f5f;
+      --text:#f4f4f4;
+      --muted:#d8d8d8;
+      --selected:#8a8a8a;
+      --matched:#7b7b7b;
+      --danger:#cfcfcf;
+      --border:#8e8e8e;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      background:linear-gradient(180deg,#555,#444);
+      color:var(--text);
+      font-family:Arial,Helvetica,sans-serif;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+    .wrap{
+      width:min(1200px,100%);
+      background:var(--panel);
+      border:2px solid var(--border);
+      border-radius:16px;
+      padding:18px;
+      box-shadow:0 12px 40px rgba(0,0,0,.28);
+    }
+    .topbar{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      flex-wrap:wrap;
+      margin-bottom:16px;
+    }
+    .title{
+      font-size:26px;
+      font-weight:700;
+      letter-spacing:.04em;
+      text-transform:uppercase;
+    }
+    .stats{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .pill{
+      background:var(--cell-dark);
+      border:1px solid var(--border);
+      border-radius:999px;
+      padding:8px 14px;
+      font-size:14px;
+    }
+    .game{
+      display:grid;
+      grid-template-columns:120px 1fr 120px;
+      gap:16px;
+      align-items:center;
+    }
+    .side{
+      display:grid;
+      grid-template-rows:repeat(3, 1fr);
+      gap:10px;
+      align-self:stretch;
+      min-height:560px;
+    }
+    .target{
+      background:var(--cell);
+      border:2px solid var(--border);
+      border-radius:12px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:48px;
+      cursor:pointer;
+      user-select:none;
+      transition:transform .1s ease, background .15s ease, border-color .15s ease;
+      min-height:0;
+    }
+    .target:hover{ transform:translateY(-1px); }
+    .target.selected{
+      background:var(--selected);
+      border-color:#f2f2f2;
+      outline:2px solid rgba(255,255,255,.35);
+    }
+    .target.locked{
+      background:#878787;
+      border-color:#fff;
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);
+    }
+    .target.empty{
+      opacity:.25;
+      cursor:default;
+    }
+    .board{
+      display:grid;
+      grid-template-columns:repeat(7,1fr);
+      gap:8px;
+      background:#565656;
+      padding:10px;
+      border:2px solid var(--border);
+      border-radius:14px;
+      aspect-ratio:1/1;
+    }
+    .cell{
+      font-size:38px;
+      background:var(--cell);
+      border:1px solid var(--border);
+      border-radius:10px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:48px;
+      user-select:none;
+      cursor:pointer;
+      transition:transform .08s ease, background .12s ease, opacity .12s ease;
+    }
+    .cell:hover{ transform:scale(1.03); }
+    .cell.matched{
+      opacity:.18;
+      cursor:default;
+      background:#747474;
+    }
+    .cell.wrong{
+      animation:shake .18s linear 2;
+    }
+    .cell.right{
+      background:#8a8a8a;
+    }
+    .bottom{
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-top:16px;
+    }
+    .controls{ display:flex; gap:10px; flex-wrap:wrap; }
+    button{
+      border:none;
+      background:#e9e9e9;
+      color:#333;
+      padding:10px 14px;
+      border-radius:10px;
+      font-weight:700;
+      cursor:pointer;
+    }
+    .status{
+      font-size:14px;
+      color:var(--muted);
+    }
+    .bar-wrap{
+      width:260px;
+      max-width:100%;
+      height:12px;
+      background:#3e3e3e;
+      border:1px solid var(--border);
+      border-radius:999px;
+      overflow:hidden;
+    }
+    .bar{
+      width:100%;
+      height:100%;
+      background:#efefef;
+      transform-origin:left center;
+    }
+    .help{
+      margin-top:12px;
+      font-size:13px;
+      color:var(--muted);
+      line-height:1.45;
+    }
+    @keyframes shake{
+      0%{transform:translateX(0)}
+      25%{transform:translateX(-3px)}
+      50%{transform:translateX(3px)}
+      75%{transform:translateX(-2px)}
+      100%{transform:translateX(0)}
+    }
+    @media (max-width: 900px){
+      .game{
+        grid-template-columns:1fr;
+      }
+      .side{
+        grid-template-columns:repeat(3,1fr);
+        grid-template-rows:none;
+        min-height:auto;
+      }
+      .board{ order:2; }
+      .left{ order:1; }
+      .right{ order:3; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title">Symbol Grid Match</div>
+      <div class="stats">
+        <div class="pill">Time: <span id="time">110</span>s</div>
+        <div class="pill">Remaining: <span id="remaining">49</span></div>
+        <div class="pill">Selected: <span id="selectedLabel">None</span></div>
+      </div>
+    </div>
+
+    <div class="game">
+      <div class="side left" id="leftTargets"></div>
+      <div class="board" id="board"></div>
+      <div class="side right" id="rightTargets"></div>
+    </div>
+
+    <div class="bottom">
+      <div class="controls">
+        <button id="startBtn">Start / Restart</button>
+        <button id="pauseBtn">Pause</button>
+      </div>
+      <div class="bar-wrap"><div class="bar" id="timeBar"></div></div>
+      <div class="status" id="status">Select one of the side symbols, then click its match in the main grid.</div>
+    </div>
+
+    <div class="help">
+      The two side columns reroll every second. Click a side symbol to lock it in, then click its matching symbol in the 7x7 board.
+      When matched, that locked side slot gets a new symbol and the cycle continues until all 49 board symbols are cleared or time runs out.
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SYMBOLS = [
+    "★","☆","◆","◇","■","□","▲",
+    "△","●","○","✦","✧","✩","✪",
+    "✫","✬","✭","✶","✷","✹","✺",
+    "❖","❂","❄","❈","❉","❋","☀",
+    "☁","☂","☃","☎","☯","☢","☣",
+    "☮","☘","☕","⚙","⚡","⚓","⚔",
+    "⚖","⚘","⚛","⚜","⚠","⬟","⬢"
+  ];
+
+  const state = {
+    boardSymbols: [],
+    matched: new Set(),
+    sideSlots: [],
+    selectedSlotId: null,
+    selectedSymbol: null,
+    timeLeft: 110,
+    timerId: null,
+    rerollId: null,
+    running: false,
+    paused: false
+  };
+
+  const boardEl = document.getElementById("board");
+  const leftTargetsEl = document.getElementById("leftTargets");
+  const rightTargetsEl = document.getElementById("rightTargets");
+  const timeEl = document.getElementById("time");
+  const remainingEl = document.getElementById("remaining");
+  const selectedLabelEl = document.getElementById("selectedLabel");
+  const statusEl = document.getElementById("status");
+  const timeBarEl = document.getElementById("timeBar");
+  const startBtn = document.getElementById("startBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+
+  function shuffle(arr){
+    const a = [...arr];
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
+  }
+
+  function pickAvailableSymbol(){
+    const remainingSymbols = state.boardSymbols.filter((sym, idx) => !state.matched.has(idx));
+    return remainingSymbols[Math.floor(Math.random()*remainingSymbols.length)];
+  }
+
+  function buildBoard(){
+    boardEl.innerHTML = "";
+    state.boardSymbols.forEach((sym, idx) => {
+      const cell = document.createElement("button");
+      cell.className = "cell";
+      cell.type = "button";
+      cell.dataset.index = idx;
+      cell.textContent = sym;
+      cell.addEventListener("click", () => onBoardClick(idx));
+      boardEl.appendChild(cell);
+    });
+  }
+
+  function buildSideSlots(){
+    const all = [...state.sideSlots];
+    leftTargetsEl.innerHTML = "";
+    rightTargetsEl.innerHTML = "";
+
+    all.slice(0,3).forEach(slot => leftTargetsEl.appendChild(createTargetEl(slot)));
+    all.slice(3,6).forEach(slot => rightTargetsEl.appendChild(createTargetEl(slot)));
+  }
+
+  function createTargetEl(slot){
+    const btn = document.createElement("button");
+    btn.className = "target";
+    btn.type = "button";
+    btn.dataset.id = slot.id;
+    btn.textContent = slot.symbol || "";
+    if(slot.selected) btn.classList.add("selected");
+    if(slot.locked) btn.classList.add("locked");
+    if(slot.empty) btn.classList.add("empty");
+    btn.addEventListener("click", () => onTargetClick(slot.id));
+    return btn;
+  }
+
+  function rerenderSide(){
+    state.sideSlots.forEach(slot => {
+      const el = document.querySelector(`.target[data-id="${slot.id}"]`);
+      if(!el) return;
+      el.textContent = slot.symbol || "";
+      el.classList.toggle("selected", !!slot.selected);
+      el.classList.toggle("locked", !!slot.locked);
+      el.classList.toggle("empty", !!slot.empty);
+    });
+  }
+
+  function rerenderBoard(){
+    state.boardSymbols.forEach((sym, idx) => {
+      const el = boardEl.querySelector(`.cell[data-index="${idx}"]`);
+      if(!el) return;
+      const isMatched = state.matched.has(idx);
+      el.classList.toggle("matched", isMatched);
+      if(isMatched){
+        el.textContent = "";
+      } else {
+        el.textContent = sym;
+      }
+    });
+  }
+
+  function updateHud(){
+    timeEl.textContent = Math.max(0, state.timeLeft);
+    const remaining = 49 - state.matched.size;
+    remainingEl.textContent = remaining;
+    selectedLabelEl.textContent = state.selectedSymbol || "None";
+    timeBarEl.style.transform = `scaleX(${Math.max(0, state.timeLeft / 110)})`;
+  }
+
+  function setStatus(text){
+    statusEl.textContent = text;
+  }
+
+  function clearSelection(){
+    state.selectedSlotId = null;
+    state.selectedSymbol = null;
+    state.sideSlots.forEach(s => s.selected = false);
+  }
+
+  function onTargetClick(slotId){
+    if(!state.running || state.paused) return;
+    const slot = state.sideSlots.find(s => s.id === slotId);
+    if(!slot || slot.empty) return;
+
+    state.sideSlots.forEach(s => {
+      s.selected = false;
+      if(!s.locked) s.locked = false;
+    });
+
+    slot.selected = true;
+    slot.locked = true;
+    state.selectedSlotId = slot.id;
+    state.selectedSymbol = slot.symbol;
+    rerenderSide();
+    updateHud();
+    setStatus(`Locked ${slot.symbol}. Now click the matching symbol in the main grid.`);
+  }
+
+  function onBoardClick(index){
+    if(!state.running || state.paused) return;
+    if(state.matched.has(index)) return;
+    if(!state.selectedSymbol){
+      setStatus("Pick a symbol from one of the side columns first.");
+      return;
+    }
+
+    const cell = boardEl.querySelector(`.cell[data-index="${index}"]`);
+    const expected = state.selectedSymbol;
+    const actual = state.boardSymbols[index];
+
+    if(actual === expected){
+      state.matched.add(index);
+      cell.classList.add("right");
+      setTimeout(() => cell.classList.remove("right"), 180);
+
+      const slot = state.sideSlots.find(s => s.id === state.selectedSlotId);
+      if(slot){
+        slot.locked = false;
+        slot.selected = false;
+        if(state.matched.size < 49){
+          slot.symbol = pickAvailableSymbol();
+        } else {
+          slot.symbol = "";
+          slot.empty = true;
+        }
+      }
+
+      clearSelection();
+      rerenderBoard();
+      rerenderSide();
+      updateHud();
+
+      if(state.matched.size >= 49){
+        endGame(true);
+      } else {
+        setStatus("Match complete. Choose another side symbol.");
+      }
+    } else {
+      cell.classList.add("wrong");
+      setTimeout(() => cell.classList.remove("wrong"), 250);
+      setStatus("Wrong match. Select the locked symbol's matching tile.");
+    }
+  }
+
+  function rerollUnlockedSlots(){
+    if(!state.running || state.paused) return;
+    if(state.matched.size >= 49) return;
+
+    state.sideSlots.forEach(slot => {
+      if(!slot.locked && !slot.empty){
+        slot.symbol = pickAvailableSymbol();
+      }
+    });
+    rerenderSide();
+    updateHud();
+  }
+
+  function endGame(win){
+    state.running = false;
+    clearInterval(state.timerId);
+    clearInterval(state.rerollId);
+    state.timerId = null;
+    state.rerollId = null;
+    pauseBtn.textContent = "Pause";
+    setStatus(win ? "Success. You cleared the full board." : "Failed. Time ran out.");
+  }
+
+  function startGame(){
+    clearInterval(state.timerId);
+    clearInterval(state.rerollId);
+
+    state.boardSymbols = shuffle(SYMBOLS);
+    state.matched = new Set();
+    state.sideSlots = Array.from({length:6}, (_, i) => ({
+      id: i + 1,
+      symbol: state.boardSymbols[Math.floor(Math.random()*state.boardSymbols.length)],
+      locked: false,
+      selected: false,
+      empty: false
+    }));
+    state.selectedSlotId = null;
+    state.selectedSymbol = null;
+    state.timeLeft = 110;
+    state.running = true;
+    state.paused = false;
+
+    buildBoard();
+    buildSideSlots();
+    updateHud();
+    setStatus("Select one of the side symbols, then click its match in the main grid.");
+
+    state.timerId = setInterval(() => {
+      if(state.paused || !state.running) return;
+      state.timeLeft -= 1;
+      updateHud();
+      if(state.timeLeft <= 0){
+        state.timeLeft = 0;
+        updateHud();
+        endGame(false);
+      }
+    }, 1000);
+
+    state.rerollId = setInterval(() => {
+      rerollUnlockedSlots();
+    }, 1000);
+  }
+
+  function togglePause(){
+    if(!state.running) return;
+    state.paused = !state.paused;
+    pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+    setStatus(state.paused ? "Paused." : "Resumed.");
+  }
+
+  startBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", togglePause);
+
+  startGame();
+})();
+</script>
+</body>
+</html>
